@@ -1,0 +1,108 @@
+{
+  "version": "5.0",
+  "hardware": { "platform": "esp32" },
+  "tasks": [
+    {
+      "id": "node_0",
+      "type": "digital_input",
+      "label": "Float Switch Bottom",
+      "config": {
+        "gpio": 10,
+        "pullMode": "INPUT_PULLUP",
+        "activeState": "LOW"
+      }
+    },
+    {
+      "id": "node_1",
+      "type": "digital_input",
+      "label": "Float Switch Top",
+      "config": {
+        "gpio": 9,
+        "pullMode": "INPUT_PULLDOWN",
+        "activeState": "HIGH"
+      }
+    },
+    {
+      "id": "node_2",
+      "type": "relay_output",
+      "label": "Pump Relay",
+      "config": {
+        "gpio": 5,
+        "outputType": "GPIO",
+        "activeLow": false
+      }
+    },
+    {
+      "id": "node_3",
+      "type": "relay_output",
+      "label": "Valve Relay",
+      "config": {
+        "gpio": 6,
+        "outputType": "GPIO",
+        "activeLow": true
+      }
+    },
+    {
+      "id": "node_4",
+      "type": "timer",
+      "label": "Blink Timer",
+      "config": {
+        "onTime": 2000,
+        "offTime": 1000,
+        "timerType": "indefinite"
+      }
+    },
+    {
+      "id": "node_5",
+      "type": "timer",
+      "label": "One Shot Delay",
+      "config": {
+        "onTime": 5000,
+        "offTime": 500,
+        "timerType": "single"
+      }
+    },
+    {
+      "id": "node_6",
+      "type": "condition",
+      "label": "Both Switches",
+      "config": {
+        "logic": "AND"
+      }
+    },
+    {
+      "id": "node_7",
+      "type": "sequence",
+      "label": "EC Process",
+      "config": {
+        "loop": true,
+        "steps": [
+          {
+            "name": "Fill Tank",
+            "advanceType": "node",
+            "duration": 5000,
+            "advanceNodeId": "node_1",
+            "outputs": { "node_2": true, "node_3": false }
+          },
+          {
+            "name": "Run EC",
+            "advanceType": "duration",
+            "duration": 30000,
+            "outputs": { "node_2": false, "node_3": true }
+          },
+          {
+            "name": "Drain",
+            "advanceType": "duration",
+            "duration": 10000,
+            "outputs": { "node_2": false, "node_3": false }
+          }
+        ]
+      }
+    }
+  ],
+  "flow": [
+    { "id": "e1", "source": "node_0", "target": "node_6" },
+    { "id": "e2", "source": "node_1", "target": "node_6" },
+    { "id": "e3", "source": "node_4", "target": "node_2" }
+  ]
+}
