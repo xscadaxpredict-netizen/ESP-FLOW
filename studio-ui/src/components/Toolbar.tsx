@@ -3,7 +3,7 @@ import { Save, FolderOpen, FilePlus, ChevronDown, X, Clock } from 'lucide-react'
 import { useStore } from '../store/useStore';
 import { syncNodeIdCounter } from './Canvas';
 
-const API_BASE = 'http://localhost:3001';
+const API_BASE = '';
 
 interface SavedProject {
   name: string;

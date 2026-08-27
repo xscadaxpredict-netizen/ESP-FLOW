@@ -429,7 +429,7 @@ export const PropertiesPanel: React.FC = () => {
     setBuilding(true);
     try {
       // 1. Send the IR to the build endpoint
-      const response = await fetch('http://localhost:3001/api/build', {
+      const response = await fetch('/api/build', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(ir),
@@ -440,14 +440,14 @@ export const PropertiesPanel: React.FC = () => {
       let status = 'generating';
       while (status === 'generating') {
         await new Promise((r) => setTimeout(r, 500));
-        const statusRes = await fetch(`http://localhost:3001/api/status/${jobId}`);
+        const statusRes = await fetch(`/api/status/${jobId}`);
         const statusData = await statusRes.json();
         status = statusData.status;
       }
 
       // 3. Trigger the browser download
       if (status === 'completed') {
-        window.open(`http://localhost:3001/api/download/${jobId}`, '_blank');
+        window.open(`/api/download/${jobId}`, '_blank');
       } else {
         alert('Build failed. Check the server logs.');
       }
