@@ -51,6 +51,7 @@ type AppState = {
   nodes: AppNode[];
   edges: Edge[];
   selectedNodeId: string | null;
+  projectName: string;
   onNodesChange: OnNodesChange<AppNode>;
   onEdgesChange: OnEdgesChange;
   onConnect: OnConnect;
@@ -58,13 +59,18 @@ type AppState = {
   removeNode: (nodeId: string) => void;
   updateNodeData: (nodeId: string, data: Partial<NodeData>) => void;
   setSelectedNodeId: (id: string | null) => void;
+  setProjectName: (name: string) => void;
   serializeProject: () => any;
+  serializeCanvas: () => any;
+  loadCanvas: (data: { nodes: AppNode[]; edges: Edge[]; projectName?: string }) => void;
+  clearCanvas: () => void;
 };
 
 export const useStore = create<AppState>((set, get) => ({
   nodes: [],
   edges: [],
   selectedNodeId: null,
+  projectName: 'Untitled Project',
 
   onNodesChange: (changes: NodeChange<AppNode>[]) => {
     set({ nodes: applyNodeChanges(changes, get().nodes) });
@@ -83,8 +89,33 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   removeNode: (nodeId: string) => {
+    // Scrub ghost references from all sequence nodes that may reference the deleted node
+    const cleanedNodes = get().nodes
+      .filter((n) => n.id !== nodeId)
+      .map((n) => {
+        if (n.data.type === 'sequence' && n.data.steps) {
+          const cleanedSteps = n.data.steps.map((step: any) => {
+            const cleanedStep = { ...step };
+            // Clear advanceNodeId if it points to the deleted node
+            if (cleanedStep.advanceNodeId === nodeId) {
+              cleanedStep.advanceNodeId = '';
+              cleanedStep.advanceType = 'duration';
+              cleanedStep.duration = cleanedStep.duration || 1000;
+            }
+            // Remove the deleted node from step outputs
+            if (cleanedStep.outputs && cleanedStep.outputs[nodeId] !== undefined) {
+              const { [nodeId]: _removed, ...restOutputs } = cleanedStep.outputs;
+              cleanedStep.outputs = restOutputs;
+            }
+            return cleanedStep;
+          });
+          return { ...n, data: { ...n.data, steps: cleanedSteps } };
+        }
+        return n;
+      });
+
     set({
-      nodes: get().nodes.filter((n) => n.id !== nodeId),
+      nodes: cleanedNodes,
       edges: get().edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
       selectedNodeId: get().selectedNodeId === nodeId ? null : get().selectedNodeId,
     });
@@ -103,6 +134,10 @@ export const useStore = create<AppState>((set, get) => ({
 
   setSelectedNodeId: (id: string | null) => {
     set({ selectedNodeId: id });
+  },
+
+  setProjectName: (name: string) => {
+    set({ projectName: name });
   },
 
   serializeProject: () => {
@@ -142,5 +177,28 @@ export const useStore = create<AppState>((set, get) => ({
         targetHandle: e.targetHandle,
       })),
     };
+  },
+
+  serializeCanvas: () => {
+    const { nodes, edges, projectName } = get();
+    return { projectName, nodes, edges };
+  },
+
+  loadCanvas: (data) => {
+    set({
+      nodes: data.nodes || [],
+      edges: data.edges || [],
+      projectName: data.projectName || 'Untitled Project',
+      selectedNodeId: null,
+    });
+  },
+
+  clearCanvas: () => {
+    set({
+      nodes: [],
+      edges: [],
+      selectedNodeId: null,
+      projectName: 'Untitled Project',
+    });
   },
 }));

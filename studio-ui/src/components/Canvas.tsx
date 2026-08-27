@@ -18,6 +18,18 @@ const nodeTypes = {
 let id = 0;
 const getId = () => `node_${id++}`;
 
+// Call this after loading a project to prevent ID collisions
+export const syncNodeIdCounter = (nodes: any[]) => {
+  let maxId = 0;
+  for (const node of nodes) {
+    const match = node.id?.match(/^node_(\d+)$/);
+    if (match) {
+      maxId = Math.max(maxId, parseInt(match[1], 10));
+    }
+  }
+  id = maxId + 1;
+};
+
 function CanvasInner() {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const {

@@ -311,20 +311,28 @@ const SequenceProps: React.FC<{ nodeId: string; data: any; update: Function; all
                       </div>
                     )}
 
-                    {step.advanceType === 'node' && (
-                      <select 
-                        value={step.advanceNodeId || ''}
-                        onChange={(e) => updateStep(idx, 'advanceNodeId', e.target.value)}
-                        className="node-select"
-                      >
-                        <option value="" disabled>Select a node...</option>
-                        {inputNodes.map(n => (
-                          <option key={n.id} value={n.id}>
-                            {n.data.label || n.id} ({n.data.type})
-                          </option>
-                        ))}
-                      </select>
-                    )}
+                    {step.advanceType === 'node' && (() => {
+                      const selectedExists = !step.advanceNodeId || inputNodes.some(n => n.id === step.advanceNodeId);
+                      return (
+                        <select 
+                          value={selectedExists ? (step.advanceNodeId || '') : ''}
+                          onChange={(e) => updateStep(idx, 'advanceNodeId', e.target.value)}
+                          className={`node-select${!selectedExists ? ' node-select--invalid' : ''}`}
+                        >
+                          <option value="" disabled>Select a node...</option>
+                          {!selectedExists && (
+                            <option value="" disabled style={{ color: '#ef4444' }}>
+                              ⚠ Previously selected node was deleted
+                            </option>
+                          )}
+                          {inputNodes.map(n => (
+                            <option key={n.id} value={n.id}>
+                              {n.data.label || n.id} ({n.data.type})
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    })()}
                   </div>
                   
                   {/* Outputs Section */}
@@ -412,22 +420,42 @@ export const PropertiesPanel: React.FC = () => {
     document.body.style.userSelect = '';
   };
 
+  const [building, setBuilding] = useState(false);
+
   const handleBuild = async () => {
     const ir = serializeProject();
     console.log('Building project with IR:', JSON.stringify(ir, null, 2));
 
+    setBuilding(true);
     try {
+      // 1. Send the IR to the build endpoint
       const response = await fetch('http://localhost:3001/api/build', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(ir),
       });
-      const data = await response.json();
-      alert(`Build started! Job ID: ${data.jobId}`);
+      const { jobId } = await response.json();
+
+      // 2. Poll for completion
+      let status = 'generating';
+      while (status === 'generating') {
+        await new Promise((r) => setTimeout(r, 500));
+        const statusRes = await fetch(`http://localhost:3001/api/status/${jobId}`);
+        const statusData = await statusRes.json();
+        status = statusData.status;
+      }
+
+      // 3. Trigger the browser download
+      if (status === 'completed') {
+        window.open(`http://localhost:3001/api/download/${jobId}`, '_blank');
+      } else {
+        alert('Build failed. Check the server logs.');
+      }
     } catch (error) {
       console.error('Error triggering build:', error);
-      alert('Failed to start build. Is the backend running?');
+      alert('Failed to build. Is the backend running?');
     }
+    setBuilding(false);
   };
 
   const Editor = selectedNode ? propertyEditors[selectedNode.data.type] : undefined;
@@ -489,9 +517,9 @@ export const PropertiesPanel: React.FC = () => {
               </div>
             )}
 
-            <button className="btn-build" onClick={handleBuild}>
+            <button className="btn-build" onClick={handleBuild} disabled={building}>
               <Play size={18} />
-              Build Firmware
+              {building ? 'Generating...' : 'Build Firmware'}
             </button>
           </>
         )}

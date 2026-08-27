@@ -1,8 +1,15 @@
-import { exec } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { ZipArchive } from 'archiver';
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export class PlatformIOBuilder {
+  /**
+   * Scaffolds a PlatformIO project and zips it for download.
+   * No compilation is performed — the user will open the
+   * downloaded folder in their local PlatformIO IDE.
+   */
   public static async build(projectDir: string): Promise<string> {
     // 1. Scaffold platformio.ini
     const iniPath = path.join(projectDir, 'platformio.ini');
@@ -52,28 +59,59 @@ build_flags =
     `;
     fs.writeFileSync(iniPath, iniContent);
 
+    // 2. Zip the job folder
+    const jobId = path.basename(projectDir);
+    const zipPath = path.join(path.dirname(projectDir), `project-${jobId}.zip`);
+
+    await this.zipDirectory(projectDir, zipPath);
+    console.log(`Project zipped: ${zipPath}`);
+
+    // 3. Delete the raw folder to save server space
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    console.log(`Cleaned up raw folder: ${projectDir}`);
+
+    return zipPath;
+  }
+
+  /**
+   * Compresses a directory into a .zip file using archiver.
+   */
+  private static zipDirectory(sourceDir: string, outputPath: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      console.log(`Starting PlatformIO build in ${projectDir}...`);
-      
-      // 2. Execute PlatformIO Build
-      exec(`pio run -d ${projectDir}`, (error, stdout, stderr) => {
-        // FIXED: The build folder MUST match the env name exactly!
-        const binPath = path.join(projectDir, '.pio', 'build', 'esp32-s3-relay-1ch', 'firmware.bin');
-        
-        if (error) {
-          console.error(`pio execution failed, falling back to mock build. Error: ${error.message}`);
-          // FALLBACK FOR DEMO: If PlatformIO CLI isn't installed locally, generate a mock .bin file
-          const buildDir = path.dirname(binPath);
-          if (!fs.existsSync(buildDir)) {
-            fs.mkdirSync(buildDir, { recursive: true });
-          }
-          fs.writeFileSync(binPath, 'SIMULATED_FIRMWARE_BINARY_CONTENT');
-          resolve(binPath);
-        } else {
-          console.log(`Build complete: \n${stdout}`);
-          resolve(binPath);
-        }
-      });
+      const output = fs.createWriteStream(outputPath);
+      const archive = new ZipArchive({ zlib: { level: 9 } });
+
+      output.on('close', () => resolve());
+      archive.on('error', (err) => reject(err));
+
+      archive.pipe(output);
+      // 'project' is the root folder name inside the zip
+      archive.directory(sourceDir, `project-${path.basename(sourceDir)}`);
+      archive.finalize();
     });
+  }
+
+  /**
+   * Deletes .zip files in the workspace directory that are older than 7 days.
+   * Call this on a setInterval to keep the server storage clean.
+   */
+  public static cleanupOldZips(workspaceDir: string): void {
+    if (!fs.existsSync(workspaceDir)) return;
+
+    const now = Date.now();
+    const files = fs.readdirSync(workspaceDir);
+
+    for (const file of files) {
+      if (!file.endsWith('.zip')) continue;
+
+      const filePath = path.join(workspaceDir, file);
+      const stat = fs.statSync(filePath);
+      const ageMs = now - stat.mtimeMs;
+
+      if (ageMs > SEVEN_DAYS_MS) {
+        fs.unlinkSync(filePath);
+        console.log(`[CLEANUP] Deleted old zip: ${file} (age: ${Math.floor(ageMs / 86400000)} days)`);
+      }
+    }
   }
 }
